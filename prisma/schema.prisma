@@ -1,0 +1,176 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum CityKind {
+  CITY
+  REGENCY
+}
+
+enum AccountRole {
+  MEMBER
+  ADMIN
+}
+
+enum PromotionStatus {
+  DRAFT
+  PUBLISHED
+  PAUSED
+}
+
+enum PromotionCategory {
+  FOOD
+  COFFEE
+  DRINK
+  DESSERT
+}
+
+enum PromotionKind {
+  PERCENT_OFF
+  AMOUNT_OFF
+  BUY_GET
+  BUNDLE_PRICE
+}
+
+model Province {
+  id     String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug   String @unique
+  name   String
+  cities City[]
+
+  @@map("provinces")
+}
+
+model City {
+  id         String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  provinceId String       @map("province_id") @db.Uuid
+  slug       String       @unique
+  name       String
+  kind       CityKind
+  timeZone   String       @map("time_zone")
+  province   Province     @relation(fields: [provinceId], references: [id])
+  regions    RegionCity[]
+  branches   Branch[]
+
+  @@index([provinceId])
+  @@map("cities")
+}
+
+model Region {
+  id     String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug   String       @unique
+  name   String
+  cities RegionCity[]
+
+  @@map("regions")
+}
+
+model RegionCity {
+  regionId String @map("region_id") @db.Uuid
+  cityId   String @map("city_id") @db.Uuid
+  region   Region @relation(fields: [regionId], references: [id], onDelete: Cascade)
+  city     City   @relation(fields: [cityId], references: [id], onDelete: Cascade)
+
+  @@id([regionId, cityId])
+  @@index([cityId])
+  @@map("region_cities")
+}
+
+model Account {
+  id          String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email       String      @unique
+  displayName String?     @map("display_name")
+  role        AccountRole @default(MEMBER)
+  isActive    Boolean     @default(true) @map("is_active")
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("accounts")
+}
+
+model Merchant {
+  id         String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug       String      @unique
+  name       String
+  isActive   Boolean     @default(true) @map("is_active")
+  branches   Branch[]
+  promotions Promotion[]
+
+  @@map("merchants")
+}
+
+model Branch {
+  id         String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  merchantId String            @map("merchant_id") @db.Uuid
+  cityId     String            @map("city_id") @db.Uuid
+  slug       String
+  name       String
+  address    String
+  isActive   Boolean           @default(true) @map("is_active")
+  merchant   Merchant          @relation(fields: [merchantId], references: [id])
+  city       City              @relation(fields: [cityId], references: [id])
+  promotions PromotionBranch[]
+
+  @@unique([merchantId, id])
+  @@unique([merchantId, slug])
+  @@index([cityId, isActive])
+  @@map("branches")
+}
+
+model Promotion {
+  id                 String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  merchantId         String                 @map("merchant_id") @db.Uuid
+  slug               String                 @unique
+  title              String
+  productName        String                 @map("product_name")
+  category           PromotionCategory
+  kind               PromotionKind
+  status             PromotionStatus        @default(DRAFT)
+  percentOff         Int?                   @map("percent_off")
+  amountRupiah       Int?                   @map("amount_rupiah")
+  buyQuantity        Int?                   @map("buy_quantity")
+  freeQuantity       Int?                   @map("free_quantity")
+  minimumSpendRupiah Int?                   @map("minimum_spend_rupiah")
+  imageUrl           String?                @map("image_url")
+  terms              String?
+  startsAt           DateTime               @map("starts_at") @db.Timestamptz(3)
+  endsAt             DateTime               @map("ends_at") @db.Timestamptz(3)
+  createdAt          DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime               @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  merchant           Merchant               @relation(fields: [merchantId], references: [id])
+  branches           PromotionBranch[]
+  usageWindows       PromotionUsageWindow[]
+
+  @@unique([merchantId, id])
+  @@index([status, startsAt, endsAt])
+  @@map("promotions")
+}
+
+model PromotionBranch {
+  merchantId  String    @map("merchant_id") @db.Uuid
+  promotionId String    @map("promotion_id") @db.Uuid
+  branchId    String    @map("branch_id") @db.Uuid
+  promotion   Promotion @relation(fields: [merchantId, promotionId], references: [merchantId, id], onDelete: Cascade, onUpdate: Restrict)
+  branch      Branch    @relation(fields: [merchantId, branchId], references: [merchantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([promotionId, branchId])
+  @@index([merchantId, branchId])
+  @@map("promotion_branches")
+}
+
+model PromotionUsageWindow {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  promotionId  String    @map("promotion_id") @db.Uuid
+  weekday      Int
+  startsMinute Int       @map("starts_minute")
+  endsMinute   Int       @map("ends_minute")
+  promotion    Promotion @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+
+  @@unique([promotionId, weekday, startsMinute, endsMinute], map: "promotion_usage_windows_unique_window_key")
+  @@map("promotion_usage_windows")
+}
